@@ -1,0 +1,338 @@
+---
+import { ClientRouter } from "astro:transitions";
+
+interface Props {
+  title?: string;
+  description?: string;
+  noindex?: boolean;
+}
+
+const {
+  title = "TechHub - 技術ニュース",
+  description = "国内のIT・テック情報を複数のメディアから収集し、AIで要約してお届け。トレンド・最新記事・ニュースを毎朝6時に自動更新する技術ニュースアプリ。",
+  noindex = false,
+} = Astro.props;
+
+const SITE_URL = "https://tech-news-app-24g.pages.dev";
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site || SITE_URL);
+const ogImage = new URL("/og.png", SITE_URL).toString();
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <script is:inline>
+      // ダークモード初期化 (FOUC防止のためhead内で同期実行)
+      // theme-color meta も同時に更新してセーフエリアの色をヘッダと一致させる
+      try {
+        const theme = localStorage.getItem("techpulse_theme");
+        const isDark = theme === "dark";
+        if (isDark) document.documentElement.classList.add("dark");
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", isDark ? "#1e293b" : "#ffffff");
+      } catch {}
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="google-site-verification" content="9g1E2tN5wX5PYS9ecLFOuPg_ROjSD2xSllHjlsRvq_A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex,nofollow" />}
+
+    <link rel="canonical" href={canonicalUrl.toString()} />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+
+    <!-- OGP -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TechHub" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl.toString()} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <!-- 構造化データ (JSON-LD) -->
+    <script type="application/ld+json" set:html={JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "TechHub",
+      alternateName: "TechHub - 技術ニュース",
+      url: SITE_URL,
+      description: "国内のIT・テック情報をAIで要約してお届けする技術ニュースアプリ",
+      inLanguage: "ja",
+      publisher: {
+        "@type": "Organization",
+        name: "TechHub",
+        logo: {
+          "@type": "ImageObject",
+          url: new URL("/icons/icon-192.svg", SITE_URL).toString(),
+        },
+      },
+    })} />
+
+    <!-- システムフォント使用 (Noto Sans JP削除でパフォーマンス改善) -->
+    <!-- ロゴ用フォント: Outfit (TechHub の6文字のみサブセット読み込み, 数KB) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@700&display=swap&text=TechHub"
+    />
+
+    <title>{title}</title>
+
+    <style is:global>
+      @import "../styles/global.css";
+    </style>
+
+    <!-- Astro SPA-like navigation -->
+    <ClientRouter />
+  </head>
+  <body class="h-screen overflow-hidden">
+    <!-- 上部セーフエリアのブラー overlay (PWA standalone のみ表示) -->
+    <div id="status-bar-overlay"></div>
+    <div id="scroll-container" class="h-full overflow-y-auto pb-[88px]">
+      <slot />
+    </div>
+
+    <!-- Bottom Navigation (固定 + スクロールで自動表示/非表示) -->
+    <nav id="footer-nav" class="fixed bottom-0 left-0 right-0 bg-white border-t border-border z-50 pb-[26px] pt-2 transition-transform duration-200 ease-out" transition:persist="footer-nav">
+      <div class="flex justify-around items-center h-12 max-w-lg mx-auto">
+        <a href="/trending" class="flex flex-col items-center gap-0.5 py-1 px-2 text-on-surface-muted hover:text-primary transition-colors" data-nav="trending">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+          <span class="text-[10px] font-medium">トレンド</span>
+        </a>
+        <a href="/news" class="flex flex-col items-center gap-0.5 py-1 px-2 text-on-surface-muted hover:text-primary transition-colors" data-nav="home">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+          <span class="text-[10px] font-medium">記事</span>
+        </a>
+        <a href="/pickup" class="flex flex-col items-center gap-0.5 py-1 px-2 text-on-surface-muted hover:text-primary transition-colors" data-nav="pickup">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /></svg>
+          <span class="text-[10px] font-medium">ニュース</span>
+        </a>
+        <a href="/bookmarks" class="flex flex-col items-center gap-0.5 py-1 px-2 text-on-surface-muted hover:text-primary transition-colors" data-nav="bookmarks">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
+          <span class="text-[10px] font-medium">ブックマーク</span>
+        </a>
+        <a href="/settings" class="flex flex-col items-center gap-0.5 py-1 px-2 text-on-surface-muted hover:text-primary transition-colors" data-nav="settings">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+          <span class="text-[10px] font-medium">設定</span>
+        </a>
+      </div>
+    </nav>
+
+    <script>
+      // ============================================================
+      // 1. ドキュメント全体に1回だけ登録するハンドラ (永続)
+      // ============================================================
+      const BM_KEY = "techpulse_bookmarks";
+
+      function getBookmarks(): any[] {
+        try { return JSON.parse(localStorage.getItem(BM_KEY) || "[]"); } catch { return []; }
+      }
+
+      function isBookmarked(id: number): boolean {
+        return getBookmarks().some((b: any) => b.id === id);
+      }
+
+      function updateBookmarkButtons() {
+        document.querySelectorAll<HTMLButtonElement>(".bookmark-btn").forEach((btn) => {
+          try {
+            const data = JSON.parse(btn.dataset.bookmark || "{}");
+            const saved = isBookmarked(data.id);
+            const icon = btn.querySelector(".bookmark-icon")!;
+            if (saved) {
+              icon.setAttribute("fill", "currentColor");
+              icon.setAttribute("stroke-width", "0");
+              icon.classList.remove("text-on-surface-muted");
+              icon.classList.add("text-primary");
+              btn.classList.add("border-primary/20", "bg-primary/10");
+              btn.classList.remove("border-border/40", "bg-white/90");
+            } else {
+              icon.setAttribute("fill", "none");
+              icon.setAttribute("stroke-width", "2");
+              icon.classList.add("text-on-surface-muted");
+              icon.classList.remove("text-primary");
+              btn.classList.remove("border-primary/20", "bg-primary/10");
+              btn.classList.add("border-border/40", "bg-white/90");
+            }
+          } catch {}
+        });
+      }
+
+      // ブックマーククリック (documentに1回だけ登録)
+      document.addEventListener("click", (e) => {
+        const btn = (e.target as HTMLElement).closest(".bookmark-btn") as HTMLButtonElement | null;
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const data = JSON.parse(btn.dataset.bookmark || "{}");
+          let bookmarks = getBookmarks();
+          const idx = bookmarks.findIndex((b: any) => b.id === data.id);
+          if (idx >= 0) {
+            bookmarks.splice(idx, 1);
+          } else {
+            bookmarks.push({ ...data, savedAt: new Date().toISOString() });
+          }
+          localStorage.setItem(BM_KEY, JSON.stringify(bookmarks));
+          updateBookmarkButtons();
+        } catch {}
+      });
+
+      // 共有ボタン (documentに1回だけ登録)
+      document.addEventListener("click", async (e) => {
+        const btn = (e.target as HTMLElement).closest(".share-btn") as HTMLButtonElement | null;
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const title = btn.dataset.shareTitle || "";
+        const url = btn.dataset.shareUrl || "";
+
+        if (navigator.share) {
+          try { await navigator.share({ title, url }); } catch {}
+        } else {
+          try {
+            await navigator.clipboard.writeText(`${title}\n${url}`);
+            alert("リンクをコピーしました");
+          } catch {
+            alert("共有に対応していません");
+          }
+        }
+      });
+
+      // updateBookmarkButtonsをグローバル化 (動的レンダリングしたカードからも呼べるように)
+      (window as any).__updateBookmarkButtons = updateBookmarkButtons;
+
+      // Service Worker登録 (1回のみ)
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      }
+
+      // ============================================================
+      // 2. ページ毎に再実行するセットアップ (astro:page-load)
+      // ============================================================
+      function setupScrollHideFooter() {
+        const scrollContainer = document.getElementById("scroll-container");
+        const footerNav = document.getElementById("footer-nav");
+        if (!scrollContainer || !footerNav) return;
+
+        // 表示状態にリセット
+        footerNav.style.transform = "";
+
+        let lastScroll = 0;
+        const THRESHOLD = 8; // 微小スクロールは無視
+
+        const onScroll = () => {
+          const current = scrollContainer.scrollTop;
+          const delta = current - lastScroll;
+
+          if (current < 30) {
+            // 上端付近では常に表示
+            footerNav.style.transform = "";
+          } else if (delta > THRESHOLD) {
+            // 下方向スクロール → 非表示
+            footerNav.style.transform = "translateY(110%)";
+          } else if (delta < -THRESHOLD) {
+            // 上方向スクロール → 表示
+            footerNav.style.transform = "";
+          }
+
+          lastScroll = current;
+        };
+
+        scrollContainer.addEventListener("scroll", onScroll, { passive: true });
+      }
+
+      function setupPage() {
+        // フッターナビのアクティブ表示更新
+        const path = window.location.pathname;
+        document.querySelectorAll<HTMLAnchorElement>("nav a[data-nav]").forEach((a) => {
+          const nav = a.dataset.nav;
+          const isActive =
+            (nav === "home" && (path === "/news" || path.startsWith("/category/"))) ||
+            (nav === "bookmarks" && path === "/bookmarks") ||
+            (nav === "trending" && path === "/trending") ||
+            (nav === "pickup" && path === "/pickup") ||
+            (nav === "settings" && path === "/settings");
+          if (isActive) {
+            a.classList.remove("text-on-surface-muted");
+            a.classList.add("text-primary");
+          } else {
+            a.classList.add("text-on-surface-muted");
+            a.classList.remove("text-primary");
+          }
+        });
+
+        // 興味カテゴリのcookie同期
+        try {
+          const interests = JSON.parse(localStorage.getItem("techpulse_interests") || "[]");
+          if (interests.length > 0) {
+            document.cookie = `interests=${interests.join(",")};path=/;max-age=31536000`;
+          }
+        } catch {}
+
+        // ブックマークボタンの状態同期
+        updateBookmarkButtons();
+
+        // スクロール検知でフッター自動表示/非表示
+        setupScrollHideFooter();
+      }
+
+      // 初回 + SPA遷移後の両方で実行
+      if (document.readyState !== "loading") setupPage();
+      else document.addEventListener("DOMContentLoaded", setupPage);
+      document.addEventListener("astro:page-load", setupPage);
+
+      // ============================================================
+      // 3. ページ表示前にフィルタ状態を適用 (チラつき防止)
+      // ============================================================
+      document.addEventListener("astro:before-swap", (e: any) => {
+        const newDoc = e.newDocument as Document;
+        const w = window as any;
+        const filters = w.__filters || {};
+
+        // ダークモードのclassを新ドキュメントに引き継ぐ
+        if (document.documentElement.classList.contains("dark")) {
+          newDoc.documentElement.classList.add("dark");
+        }
+
+        // 記事ページ
+        if (filters.news && newDoc.querySelector("#news-tabs")) {
+          applyTabFilter(newDoc, "#news-tabs", ".article-item", filters.news);
+        }
+        // トレンドページ
+        if (filters.trend && newDoc.querySelector("#trend-tabs")) {
+          applyTabFilter(newDoc, "#trend-tabs", ".trend-item", filters.trend);
+        }
+        // ニュースページ
+        if (filters.pickup && newDoc.querySelector("#pickup-tabs")) {
+          applyTabFilter(newDoc, "#pickup-tabs", ".pickup-item", filters.pickup);
+        }
+      });
+
+      function applyTabFilter(doc: Document, tabsSel: string, itemSel: string, cat: string) {
+        // タブの active クラスを切り替え
+        doc.querySelectorAll<HTMLButtonElement>(`${tabsSel} .tab-item`).forEach((t) => {
+          t.classList.toggle("active", (t.dataset.cat || "") === cat);
+        });
+        // 記事アイテムの表示制御
+        doc.querySelectorAll<HTMLElement>(itemSel).forEach((item) => {
+          const cats = (item.dataset.categories || "").split(",");
+          item.classList.toggle("hidden", !cats.includes(cat));
+        });
+      }
+    </script>
+  </body>
+</html>

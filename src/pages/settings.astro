@@ -1,0 +1,171 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import CategoryIcon from "../components/CategoryIcon.astro";
+import { getCategories } from "../lib/db";
+
+const runtime = Astro.locals.runtime;
+const db = runtime.env.DB;
+const categories = await getCategories(db);
+---
+
+<BaseLayout title="設定 - TechHub" noindex={true}>
+  <Header showThemeToggle={true} />
+
+  <main class="max-w-lg mx-auto px-4 py-4 space-y-6">
+    <!-- Interest Categories -->
+    <section>
+      <h2 class="text-sm font-bold text-on-surface mb-3">興味のあるカテゴリ</h2>
+      <div class="flex flex-wrap gap-2" id="interest-chips">
+        {categories.map((cat) => (
+          <button
+            data-slug={cat.slug}
+            class="interest-chip px-3 py-1.5 rounded-full text-sm border border-border text-on-surface-muted transition-all hover:border-primary/40 inline-flex items-center gap-1.5"
+          >
+            <CategoryIcon slug={cat.slug} size={14} />
+            {cat.name}
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <!-- About -->
+    <section class="border-t border-border pt-6">
+      <h2 class="text-sm font-bold text-on-surface mb-3">TechHub について</h2>
+      <div class="bg-white rounded-lg border border-border/60 p-4 space-y-2">
+        <p class="text-sm text-on-surface-muted">
+          最新のテック情報を複数のメディアから収集・AI要約してお届けします。
+        </p>
+        <p class="text-xs text-on-surface-muted">毎朝6時に自動更新</p>
+      </div>
+    </section>
+
+    <!-- PWA Install -->
+    <section id="install-section" class="hidden">
+      <button
+        id="install-btn"
+        class="w-full py-3 bg-primary text-white rounded-xl font-medium text-sm hover:bg-primary-dark transition-colors"
+      >
+        ホーム画面に追加
+      </button>
+    </section>
+
+    <!-- App Update -->
+    <section>
+      <button
+        id="update-btn"
+        class="w-full py-3 bg-on-surface text-surface rounded-xl font-medium text-sm hover:bg-on-surface/80 transition-colors"
+      >
+        アプリを更新
+      </button>
+      <p id="update-status" class="text-xs text-on-surface-muted text-center mt-2 hidden"></p>
+    </section>
+
+  </main>
+
+  <script>
+    interface BeforeInstallPromptEvent extends Event {
+      prompt(): Promise<void>;
+      userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+    }
+
+    let deferredPrompt: BeforeInstallPromptEvent | null = null;
+
+    // PWA Install プロンプトは1回だけ登録 (window系イベント)
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e as BeforeInstallPromptEvent;
+      document.getElementById("install-section")?.classList.remove("hidden");
+    });
+
+    function setupSettingsPage() {
+      const STORAGE_KEY = "techpulse_interests";
+      const chips = document.querySelectorAll<HTMLButtonElement>(".interest-chip");
+      if (chips.length === 0) return;
+
+      function getInterests(): string[] {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        } catch {
+          return [];
+        }
+      }
+
+      function updateChipStyles() {
+        const interests = getInterests();
+        chips.forEach((chip) => {
+          const slug = chip.dataset.slug!;
+          if (interests.includes(slug)) {
+            chip.classList.add("bg-primary/10", "border-primary/40", "text-primary");
+            chip.classList.remove("text-on-surface-muted");
+          } else {
+            chip.classList.remove("bg-primary/10", "border-primary/40", "text-primary");
+            chip.classList.add("text-on-surface-muted");
+          }
+        });
+      }
+
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const slug = chip.dataset.slug!;
+          const interests = getInterests();
+          const index = interests.indexOf(slug);
+          if (index >= 0) interests.splice(index, 1);
+          else interests.push(slug);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(interests));
+          document.cookie = `interests=${interests.join(",")};path=/;max-age=31536000`;
+          updateChipStyles();
+        });
+      });
+
+      updateChipStyles();
+      const currentInterests = getInterests();
+      if (currentInterests.length > 0) {
+        document.cookie = `interests=${currentInterests.join(",")};path=/;max-age=31536000`;
+      }
+
+      // PWA Install ボタン
+      document.getElementById("install-btn")?.addEventListener("click", async () => {
+        if (!deferredPrompt) return;
+        await deferredPrompt.prompt();
+        deferredPrompt = null;
+        document.getElementById("install-section")?.classList.add("hidden");
+      });
+
+      // App Update ボタン
+      document.getElementById("update-btn")?.addEventListener("click", async () => {
+      const status = document.getElementById("update-status")!;
+      status.classList.remove("hidden");
+      status.textContent = "更新を確認中...";
+
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update();
+            // Clear all caches
+            const keys = await caches.keys();
+            await Promise.all(keys.map((key) => caches.delete(key)));
+            status.textContent = "更新完了。再読み込みします...";
+            setTimeout(() => window.location.reload(), 800);
+          } else {
+            // No SW registered, just reload
+            const keys = await caches.keys();
+            await Promise.all(keys.map((key) => caches.delete(key)));
+            status.textContent = "更新完了。再読み込みします...";
+            setTimeout(() => window.location.reload(), 800);
+          }
+        } else {
+          window.location.reload();
+        }
+      } catch {
+        status.textContent = "更新に失敗しました。再度お試しください。";
+      }
+      });
+    }
+
+    if (document.readyState !== "loading") setupSettingsPage();
+    else document.addEventListener("DOMContentLoaded", setupSettingsPage);
+    document.addEventListener("astro:page-load", setupSettingsPage);
+  </script>
+</BaseLayout>

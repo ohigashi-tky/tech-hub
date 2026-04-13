@@ -1,0 +1,138 @@
+---
+interface Props {
+  title?: string;
+  showThemeToggle?: boolean;
+}
+
+const { title = "TechHub", showThemeToggle = false } = Astro.props;
+---
+
+<header class="bg-white/95 backdrop-blur-md border-b border-border/60">
+  <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
+    <a href="/trending" class="flex items-center">
+      <span class="logo-text text-xl font-bold text-on-surface">{title}</span>
+    </a>
+
+    <div class="flex items-center gap-1">
+      <button
+        id="install-guide-btn"
+        class="text-[11px] text-on-surface-muted hover:text-primary transition-colors whitespace-nowrap pwa-hide"
+      >
+        ホーム画面への追加方法
+      </button>
+
+      {showThemeToggle && (
+        <button
+          id="theme-toggle"
+          class="p-2 text-on-surface-muted hover:text-primary transition-colors rounded-full hover:bg-surface-container"
+          aria-label="ダークモード切替"
+        >
+          <svg id="theme-icon-light" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="theme-icon-dark" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      )}
+    </div>
+  </div>
+</header>
+
+
+<!-- Install Guide Modal -->
+<div id="install-modal" class="fixed inset-0 z-[100] hidden">
+  <div class="absolute inset-0 bg-black/40" id="install-modal-backdrop"></div>
+  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-2xl w-[calc(100%-32px)] max-w-sm max-h-[80vh] overflow-y-auto shadow-xl">
+    <div class="p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-on-surface">ホーム画面への追加方法</h2>
+        <button id="install-modal-close" class="p-1 text-on-surface-muted">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- iOS -->
+      <div class="mb-5">
+        <h3 class="text-sm font-semibold text-on-surface mb-2 flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="#999"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83"/><path d="M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11"/></svg>
+          iPhone / iPad
+        </h3>
+        <ol class="text-sm text-on-surface-muted space-y-2 ml-1">
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">1.</span>
+            <span>Safariで本アプリを開く</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">2.</span>
+            <span>画面下部の <svg class="inline w-4 h-4 -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg> 共有ボタンをタップ</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">3.</span>
+            <span>「ホーム画面に追加」を選択</span>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Android -->
+      <div>
+        <h3 class="text-sm font-semibold text-on-surface mb-2 flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="#3DDC84"><path d="M17.523 15.341a.6.6 0 01-.6.6H7.077a.6.6 0 01-.6-.6V8.659h11.046zm-2.478-11.5l1.298-2.281a.3.3 0 00-.108-.409.3.3 0 00-.41.108l-1.316 2.313A7.03 7.03 0 0012 3.159a7.03 7.03 0 00-2.509.463L8.175 1.309a.3.3 0 00-.41-.108.3.3 0 00-.108.409L8.955 3.84A6.54 6.54 0 005.477 8.16h13.046a6.54 6.54 0 00-3.478-4.319zM9.6 6.36a.6.6 0 110-1.2.6.6 0 010 1.2zm4.8 0a.6.6 0 110-1.2.6.6 0 010 1.2zM5.477 16.141a1.2 1.2 0 001.2 1.2h.6v2.459a1.2 1.2 0 002.4 0v-2.459h2.646v2.459a1.2 1.2 0 002.4 0v-2.459h.6a1.2 1.2 0 001.2-1.2M3.677 8.659a1.2 1.2 0 00-1.2 1.2v4.882a1.2 1.2 0 002.4 0V9.859a1.2 1.2 0 00-1.2-1.2m16.646 0a1.2 1.2 0 00-1.2 1.2v4.882a1.2 1.2 0 002.4 0V9.859a1.2 1.2 0 00-1.2-1.2"/></svg>
+          Android
+        </h3>
+        <ol class="text-sm text-on-surface-muted space-y-2 ml-1">
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">1.</span>
+            <span>Chromeで本アプリを開く</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">2.</span>
+            <span>右上の <svg class="inline w-4 h-4 -mt-0.5" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg> メニューをタップ</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-primary font-semibold shrink-0">3.</span>
+            <span>「ホーム画面に追加」または「アプリをインストール」を選択</span>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function setupHeader() {
+    const installBtn = document.getElementById("install-guide-btn") as HTMLButtonElement | null;
+    const modal = document.getElementById("install-modal");
+    if (installBtn && modal && !installBtn.dataset.bound) {
+      installBtn.dataset.bound = "1";
+      installBtn.addEventListener("click", () => modal.classList.remove("hidden"));
+      document.getElementById("install-modal-backdrop")?.addEventListener("click", () => modal.classList.add("hidden"));
+      document.getElementById("install-modal-close")?.addEventListener("click", () => modal.classList.add("hidden"));
+    }
+
+    const themeBtn = document.getElementById("theme-toggle") as HTMLButtonElement | null;
+    if (themeBtn && !themeBtn.dataset.bound) {
+      themeBtn.dataset.bound = "1";
+      themeBtn.addEventListener("click", () => {
+        const isDark = document.documentElement.classList.toggle("dark");
+        try { localStorage.setItem("techpulse_theme", isDark ? "dark" : "light"); } catch {}
+        // セーフエリア (status bar) の色もヘッダと合わせる
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", isDark ? "#1e293b" : "#ffffff");
+      });
+    }
+  }
+
+  if (document.readyState !== "loading") setupHeader();
+  else document.addEventListener("DOMContentLoaded", setupHeader);
+  document.addEventListener("astro:page-load", setupHeader);
+</script>
+
+<style>
+  .logo-text {
+    font-family: "Outfit", -apple-system, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+</style>

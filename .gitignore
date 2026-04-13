@@ -1,0 +1,27 @@
+# build
+dist/
+.astro/
+
+# dependencies
+node_modules/
+
+# env
+.env
+.env.*
+!.env.example
+
+# cloudflare
+.wrangler/
+.dev.vars
+
+# system
+.DS_Store
+*.log
+
+# editor
+.vscode/
+.idea/
+
+# claude
+.claude/settings.local.json
+.github/

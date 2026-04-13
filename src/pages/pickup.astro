@@ -1,0 +1,275 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import CategoryIcon from "../components/CategoryIcon.astro";
+import ArticleCard from "../components/ArticleCard.astro";
+import { getActiveCategoriesForRegion, getArticlesV2 } from "../lib/db";
+
+const runtime = Astro.locals.runtime;
+const db = runtime.env.DB;
+
+// SSR: 表示すべきカテゴリ + 「すべて」初期10件
+const allCategories = await getActiveCategoriesForRegion(db, "news");
+
+// カテゴリ並び順: AI → 観光・旅行 → ホテル → キャリア → その他
+const PRIORITY = ["ai", "travel", "hotel", "career"];
+const sortedCategories = [
+  ...PRIORITY.map((slug) => allCategories.find((c) => c.slug === slug)).filter(Boolean),
+  ...allCategories.filter((c) => !PRIORITY.includes(c.slug)),
+] as typeof allCategories;
+
+const INITIAL_LIMIT = 10;
+const { articles: initialArticles, hasMore: initialHasMore } = await getArticlesV2(db, {
+  region: "news",
+  limit: INITIAL_LIMIT,
+  offset: 0,
+});
+
+const initialData = {
+  articles: initialArticles.map((a) => ({
+    id: a.id,
+    title: a.title,
+    url: a.url,
+    source_name: a.source_name,
+    ai_summary: a.ai_summary,
+    published_at: a.published_at,
+    categories: (a.categories || []).map((c) => ({ name: c.name, slug: c.slug })),
+  })),
+  hasMore: initialHasMore,
+  nextOffset: initialArticles.length,
+};
+---
+
+<BaseLayout
+  title="ニュース - TechHub"
+  description="IT・エンジニアキャリア・ホテルテックの最新ニュースを国内外の主要メディアから収集してAI要約。TechCrunch・The Verge・ITmedia等。"
+>
+  <Header />
+
+  <main class="max-w-lg mx-auto px-4 pt-0 pb-2">
+    <div class="tab-bar -mx-4 mb-3" id="pickup-tabs">
+      <button data-cat="" class="tab-item active">すべて</button>
+      {sortedCategories.map((cat) => (
+        <button data-cat={cat.slug} class="tab-item">
+          <CategoryIcon slug={cat.slug} size={14} />
+          {cat.name}
+        </button>
+      ))}
+    </div>
+
+    <!-- Tab swipe area -->
+    <div class="tab-panel min-h-[60vh]" id="pickup-swipe-area">
+      <div class="space-y-3" id="pickup-articles">
+        {initialArticles.map((article) => (
+          <div class="pickup-item" data-categories={article.categories.map(c => c.slug).join(",")}>
+            <ArticleCard article={article} />
+          </div>
+        ))}
+      </div>
+
+      <div id="pickup-empty" class:list={["text-center py-16", initialArticles.length > 0 ? "hidden" : ""]}>
+        <p class="text-on-surface-muted text-sm">このカテゴリのニュースはまだありません</p>
+      </div>
+
+      <div id="pickup-loading" class="text-center py-4 hidden">
+        <p class="text-on-surface-muted text-xs">読み込み中...</p>
+      </div>
+
+      <div id="pickup-sentinel" class="h-1"></div>
+    </div>
+
+    <script type="application/json" id="pickup-initial" set:html={JSON.stringify(initialData)} />
+  </main>
+
+  <script>
+    import { renderArticleCard, type ArticleData } from "../lib/cardTemplate";
+    import { attachSwipe, scrollTabIntoView, slideRender } from "../lib/tabs";
+    import { appendCached, getCached, makeKey } from "../lib/articleCache";
+
+    const REGION: "news" = "news";
+    const PAGE_SIZE = 10;
+
+    function setupPickupPage() {
+      const tabBar = document.getElementById("pickup-tabs");
+      const tabs = tabBar?.querySelectorAll<HTMLButtonElement>(".tab-item");
+      const swipeArea = document.getElementById("pickup-swipe-area");
+      const container = document.getElementById("pickup-articles");
+      const empty = document.getElementById("pickup-empty");
+      const loading = document.getElementById("pickup-loading");
+      const sentinel = document.getElementById("pickup-sentinel");
+      const initialEl = document.getElementById("pickup-initial");
+      if (!tabBar || !tabs || !swipeArea || !container || !empty || !loading || !sentinel || !initialEl) return;
+
+      // 二重セットアップ防止
+      if (tabBar.dataset.setup === "1") return;
+      tabBar.dataset.setup = "1";
+
+      const w = window as any;
+      w.__filters = w.__filters || {};
+      let currentCat: string = w.__filters.pickup || "";
+      let isLoadingMore = false;
+      const inFlight = new Map<string, Promise<void>>();
+
+      // SSR の初期データを cache に hydrate
+      try {
+        const initial = JSON.parse(initialEl.textContent || "{}");
+        if (Array.isArray(initial.articles) && initial.articles.length > 0) {
+          appendCached(makeKey(REGION, ""), initial.articles, !!initial.hasMore, initial.nextOffset || initial.articles.length);
+        }
+      } catch {}
+
+      function getSlugs(): string[] {
+        return Array.from(tabs!).map((t) => t.dataset.cat || "");
+      }
+
+      function syncTabStyles(smooth: boolean = true) {
+        tabs!.forEach((t) => {
+          const isActive = (t.dataset.cat || "") === currentCat;
+          t.classList.toggle("active", isActive);
+          if (isActive) scrollTabIntoView(tabBar!, t, smooth);
+        });
+      }
+
+      async function fetchPage(category: string, offset: number) {
+        const params = new URLSearchParams({
+          region: REGION,
+          offset: String(offset),
+          limit: String(PAGE_SIZE),
+        });
+        if (category) params.set("category", category);
+        const res = await fetch(`/api/articles?${params}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{
+          articles: ArticleData[];
+          hasMore: boolean;
+          offset: number;
+          limit: number;
+        }>;
+      }
+
+      async function ensureLoaded(category: string): Promise<void> {
+        const key = makeKey(REGION, category);
+        if (getCached(key)) return;
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        const promise = fetchPage(category, 0)
+          .then((data) => {
+            appendCached(key, data.articles, data.hasMore, data.articles.length);
+          })
+          .finally(() => {
+            inFlight.delete(key);
+          });
+        inFlight.set(key, promise);
+        return promise;
+      }
+
+      function render() {
+        const entry = getCached(makeKey(REGION, currentCat));
+        const list = entry?.articles ?? [];
+
+        if (list.length === 0) {
+          container!.innerHTML = "";
+          empty!.classList.remove("hidden");
+          return;
+        }
+        empty!.classList.add("hidden");
+
+        container!.innerHTML = list
+          .map(
+            (a) =>
+              `<div class="pickup-item" data-categories="${(a.categories || []).map((c: any) => c.slug).join(",")}">${renderArticleCard(a)}</div>`
+          )
+          .join("");
+
+        const updateFn = (window as any).__updateBookmarkButtons;
+        if (typeof updateFn === "function") updateFn();
+      }
+
+      async function loadMore() {
+        if (isLoadingMore) return;
+        const entry = getCached(makeKey(REGION, currentCat));
+        if (!entry || !entry.hasMore) return;
+
+        isLoadingMore = true;
+        loading!.classList.remove("hidden");
+        try {
+          const data = await fetchPage(currentCat, entry.nextOffset);
+          appendCached(
+            makeKey(REGION, currentCat),
+            data.articles,
+            data.hasMore,
+            entry.nextOffset + data.articles.length
+          );
+          render();
+        } catch (e) {
+          console.error("loadMore failed:", e);
+        } finally {
+          loading!.classList.add("hidden");
+          isLoadingMore = false;
+        }
+      }
+
+      async function setActive(slug: string, animate: boolean) {
+        if (slug === currentCat) return;
+        const slugs = getSlugs();
+        const oldIdx = slugs.indexOf(currentCat);
+        const newIdx = slugs.indexOf(slug);
+        const direction: "next" | "prev" = newIdx > oldIdx ? "next" : "prev";
+
+        currentCat = slug;
+        w.__filters.pickup = currentCat;
+        syncTabStyles();
+
+        try {
+          await ensureLoaded(currentCat);
+        } catch (e) {
+          console.error("ensureLoaded failed:", e);
+        }
+
+        if (currentCat !== slug) return;
+
+        if (animate) {
+          slideRender(swipeArea!, direction, render);
+        } else {
+          render();
+        }
+      }
+
+      syncTabStyles(false);
+      requestAnimationFrame(() => syncTabStyles(false));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => setActive(tab.dataset.cat || "", true));
+      });
+
+      attachSwipe(swipeArea, {
+        onNext: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx >= 0 && idx < slugs.length - 1) setActive(slugs[idx + 1], true);
+        },
+        onPrev: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx > 0) setActive(slugs[idx - 1], true);
+        },
+      });
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting) loadMore();
+        },
+        { rootMargin: "200px" }
+      );
+      observer.observe(sentinel);
+
+      if (currentCat) {
+        ensureLoaded(currentCat).then(render).catch(console.error);
+      }
+    }
+
+    if (document.readyState !== "loading") setupPickupPage();
+    else document.addEventListener("DOMContentLoaded", setupPickupPage);
+    document.addEventListener("astro:page-load", setupPickupPage);
+  </script>
+</BaseLayout>

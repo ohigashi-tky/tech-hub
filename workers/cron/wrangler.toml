@@ -1,0 +1,7 @@
+name = "tech-news-cron"
+main = "index.ts"
+compatibility_date = "2025-04-01"
+
+# 毎朝6時JST (= 21:00 UTC前日)
+[triggers]
+crons = ["0 21 * * *"]

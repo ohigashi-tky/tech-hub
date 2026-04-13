@@ -1,0 +1,114 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+---
+
+<BaseLayout title="ブックマーク - TechHub" noindex={true}>
+  <Header />
+
+  <main class="max-w-lg mx-auto px-4 py-4">
+    <div id="bookmark-list" class="space-y-3"></div>
+
+    <div id="bookmark-empty" class="text-center py-20 hidden">
+      <svg class="w-12 h-12 mx-auto text-on-surface-muted/30 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+      </svg>
+      <p class="text-on-surface-muted text-sm">ブックマークがありません</p>
+    </div>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "techpulse_bookmarks";
+
+    interface Bookmark {
+      id: number;
+      title: string;
+      url: string;
+      source_name: string;
+      summary: string;
+      published_at: string;
+      savedAt: string;
+      categories: { name: string; slug: string }[];
+    }
+
+    function getBookmarks(): Bookmark[] {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function removeBookmark(id: number) {
+      const bookmarks = getBookmarks().filter((b) => b.id !== id);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookmarks));
+      renderBookmarks();
+    }
+
+    function timeAgo(dateStr: string): string {
+      const now = new Date();
+      const date = new Date(dateStr);
+      const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
+      if (diff < 3600) return `${Math.floor(diff / 60)}分前`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}時間前`;
+      if (diff < 604800) return `${Math.floor(diff / 86400)}日前`;
+      return date.toLocaleDateString("ja-JP", { month: "short", day: "numeric" });
+    }
+
+    function renderBookmarks() {
+      const list = document.getElementById("bookmark-list")!;
+      const empty = document.getElementById("bookmark-empty")!;
+      const bookmarks = getBookmarks();
+
+      if (bookmarks.length === 0) {
+        list.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+
+      empty.classList.add("hidden");
+      list.innerHTML = bookmarks
+        .sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime())
+        .map(
+          (b) => `
+          <div class="relative bg-white rounded-xl border border-border/60 overflow-hidden">
+            <button class="remove-bookmark absolute right-2 top-2 z-10 p-1.5 rounded-full bg-primary/10 border border-primary/20 transition-all" data-id="${b.id}" aria-label="ブックマーク解除">
+              <svg class="w-4 h-4 text-primary" fill="currentColor" stroke="currentColor" viewBox="0 0 24 24" stroke-width="0">
+                <path d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+              </svg>
+            </button>
+            <a href="${b.url}" target="_blank" rel="noopener noreferrer" class="block">
+              <div class="p-4 pr-12">
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="text-xs font-medium text-primary bg-primary/8 px-2 py-0.5 rounded-full">${b.source_name}</span>
+                  <span class="text-xs text-on-surface-muted">${timeAgo(b.published_at)}</span>
+                </div>
+                <h3 class="text-[15px] font-semibold leading-snug text-on-surface line-clamp-3 mb-2">${b.title}</h3>
+                ${b.summary ? `<p class="text-sm text-on-surface-muted leading-relaxed line-clamp-2">${b.summary}</p>` : ""}
+              </div>
+            </a>
+          </div>`
+        )
+        .join("");
+
+      // 削除ボタン
+      list.querySelectorAll<HTMLButtonElement>(".remove-bookmark").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const id = Number(btn.dataset.id);
+          removeBookmark(id);
+        });
+      });
+    }
+
+    function initBookmarks() {
+      if (document.getElementById("bookmark-list")) renderBookmarks();
+    }
+
+    // 初回ロード + SPA遷移の両方で実行
+    if (document.readyState !== "loading") initBookmarks();
+    else document.addEventListener("DOMContentLoaded", initBookmarks);
+    document.addEventListener("astro:page-load", initBookmarks);
+  </script>
+</BaseLayout>

@@ -1,0 +1,282 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import CategoryIcon from "../components/CategoryIcon.astro";
+import ArticleCard from "../components/ArticleCard.astro";
+import { getActiveCategoriesForRegion, getArticlesV2 } from "../lib/db";
+
+const runtime = Astro.locals.runtime;
+const db = runtime.env.DB;
+
+// SSR: 表示すべきカテゴリ + 「すべて」初期10件 を取得
+const allCategories = await getActiveCategoriesForRegion(db, "jp");
+const visibleCategories = allCategories.filter(
+  (cat) => !["hotel", "travel"].includes(cat.slug)
+);
+
+const INITIAL_LIMIT = 10;
+const { articles: initialArticles, hasMore: initialHasMore } = await getArticlesV2(db, {
+  region: "jp",
+  limit: INITIAL_LIMIT,
+  offset: 0,
+});
+
+// クライアント側へ渡す初期データ (キャッシュ初期化用)
+const initialData = {
+  articles: initialArticles.map((a) => ({
+    id: a.id,
+    title: a.title,
+    url: a.url,
+    source_name: a.source_name,
+    ai_summary: a.ai_summary,
+    published_at: a.published_at,
+    categories: (a.categories || []).map((c) => ({ name: c.name, slug: c.slug })),
+  })),
+  hasMore: initialHasMore,
+  nextOffset: initialArticles.length,
+};
+---
+
+<BaseLayout
+  title="最新の記事 - TechHub"
+  description="国内のIT・テック企業ブログ・技術メディアから最新記事を収集してAI要約。Publickey・gihyo・ITmedia・Zenn・Qiita等のRSSを毎朝更新。"
+>
+  <Header />
+
+  <main class="max-w-lg mx-auto px-4 pt-0 pb-2">
+    <!-- Category Tab Bar (X/Twitter style) -->
+    <div class="tab-bar -mx-4 mb-3" id="news-tabs">
+      <button data-cat="" class="tab-item active">すべて</button>
+      {visibleCategories.map((cat) => (
+        <button data-cat={cat.slug} class="tab-item">
+          <CategoryIcon slug={cat.slug} size={14} />
+          {cat.name}
+        </button>
+      ))}
+    </div>
+
+    <!-- Tab swipe area -->
+    <div class="tab-panel min-h-[60vh] mt-2" id="news-swipe-area">
+      <div class="space-y-3" id="news-articles">
+        {initialArticles.map((article) => (
+          <div class="article-item" data-categories={article.categories.map(c => c.slug).join(",")}>
+            <ArticleCard article={article} />
+          </div>
+        ))}
+      </div>
+
+      <div id="news-empty" class:list={["text-center py-16", initialArticles.length > 0 ? "hidden" : ""]}>
+        <p class="text-on-surface-muted text-sm">このカテゴリの記事はまだありません</p>
+      </div>
+
+      <div id="news-loading" class="text-center py-4 hidden">
+        <p class="text-on-surface-muted text-xs">読み込み中...</p>
+      </div>
+
+      <!-- Infinite scroll sentinel -->
+      <div id="news-sentinel" class="h-1"></div>
+    </div>
+
+    <!-- 初期データ (SSR から JS への受け渡し用) -->
+    <script type="application/json" id="news-initial" set:html={JSON.stringify(initialData)} />
+  </main>
+
+  <script>
+    import { renderArticleCard, type ArticleData } from "../lib/cardTemplate";
+    import { attachSwipe, scrollTabIntoView, slideRender } from "../lib/tabs";
+    import { appendCached, getCached, makeKey } from "../lib/articleCache";
+
+    const REGION: "jp" = "jp";
+    const PAGE_SIZE = 10;
+
+    function setupNewsPage() {
+      const tabBar = document.getElementById("news-tabs");
+      const tabs = tabBar?.querySelectorAll<HTMLButtonElement>(".tab-item");
+      const swipeArea = document.getElementById("news-swipe-area");
+      const container = document.getElementById("news-articles");
+      const empty = document.getElementById("news-empty");
+      const loading = document.getElementById("news-loading");
+      const sentinel = document.getElementById("news-sentinel");
+      const initialEl = document.getElementById("news-initial");
+      if (!tabBar || !tabs || !swipeArea || !container || !empty || !loading || !sentinel || !initialEl) return;
+
+      // 二重セットアップ防止 (DOMContentLoaded + astro:page-load 両方発火対策)
+      if (tabBar.dataset.setup === "1") return;
+      tabBar.dataset.setup = "1";
+
+      const w = window as any;
+      w.__filters = w.__filters || {};
+      let currentCat: string = w.__filters.news || "";
+      let isLoadingMore = false;
+      const inFlight = new Map<string, Promise<void>>();
+
+      // SSR の初期データを cache に hydrate (空 cat = "すべて")
+      try {
+        const initial = JSON.parse(initialEl.textContent || "{}");
+        if (Array.isArray(initial.articles) && initial.articles.length > 0) {
+          appendCached(makeKey(REGION, ""), initial.articles, !!initial.hasMore, initial.nextOffset || initial.articles.length);
+        }
+      } catch {}
+
+      function getSlugs(): string[] {
+        return Array.from(tabs!).map((t) => t.dataset.cat || "");
+      }
+
+      function syncTabStyles(smooth: boolean = true) {
+        tabs!.forEach((t) => {
+          const isActive = (t.dataset.cat || "") === currentCat;
+          t.classList.toggle("active", isActive);
+          if (isActive) scrollTabIntoView(tabBar!, t, smooth);
+        });
+      }
+
+      async function fetchPage(category: string, offset: number) {
+        const params = new URLSearchParams({
+          region: REGION,
+          offset: String(offset),
+          limit: String(PAGE_SIZE),
+        });
+        if (category) params.set("category", category);
+        const res = await fetch(`/api/articles?${params}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{
+          articles: ArticleData[];
+          hasMore: boolean;
+          offset: number;
+          limit: number;
+        }>;
+      }
+
+      /** カテゴリの cache が無ければ初回ロード (並行リクエストは dedupe) */
+      async function ensureLoaded(category: string): Promise<void> {
+        const key = makeKey(REGION, category);
+        if (getCached(key)) return;
+        const existing = inFlight.get(key);
+        if (existing) return existing;
+        const promise = fetchPage(category, 0)
+          .then((data) => {
+            appendCached(key, data.articles, data.hasMore, data.articles.length);
+          })
+          .finally(() => {
+            inFlight.delete(key);
+          });
+        inFlight.set(key, promise);
+        return promise;
+      }
+
+      /** 現在の cache 状態をDOMに反映 */
+      function render() {
+        const entry = getCached(makeKey(REGION, currentCat));
+        const list = entry?.articles ?? [];
+
+        if (list.length === 0) {
+          container!.innerHTML = "";
+          empty!.classList.remove("hidden");
+          return;
+        }
+        empty!.classList.add("hidden");
+
+        container!.innerHTML = list
+          .map(
+            (a) =>
+              `<div class="article-item" data-categories="${(a.categories || []).map((c: any) => c.slug).join(",")}">${renderArticleCard(a)}</div>`
+          )
+          .join("");
+
+        const updateFn = (window as any).__updateBookmarkButtons;
+        if (typeof updateFn === "function") updateFn();
+      }
+
+      /** スクロール末尾で次の10件をロード */
+      async function loadMore() {
+        if (isLoadingMore) return;
+        const entry = getCached(makeKey(REGION, currentCat));
+        if (!entry || !entry.hasMore) return;
+
+        isLoadingMore = true;
+        loading!.classList.remove("hidden");
+        try {
+          const data = await fetchPage(currentCat, entry.nextOffset);
+          appendCached(
+            makeKey(REGION, currentCat),
+            data.articles,
+            data.hasMore,
+            entry.nextOffset + data.articles.length
+          );
+          render();
+        } catch (e) {
+          console.error("loadMore failed:", e);
+        } finally {
+          loading!.classList.add("hidden");
+          isLoadingMore = false;
+        }
+      }
+
+      async function setActive(slug: string, animate: boolean) {
+        if (slug === currentCat) return;
+        const slugs = getSlugs();
+        const oldIdx = slugs.indexOf(currentCat);
+        const newIdx = slugs.indexOf(slug);
+        const direction: "next" | "prev" = newIdx > oldIdx ? "next" : "prev";
+
+        currentCat = slug;
+        w.__filters.news = currentCat;
+        syncTabStyles();
+
+        // 切替先の cache 確認 (なければフェッチ)
+        try {
+          await ensureLoaded(currentCat);
+        } catch (e) {
+          console.error("ensureLoaded failed:", e);
+        }
+
+        // ユーザがさらに別タブに切り替えていたら abort
+        if (currentCat !== slug) return;
+
+        if (animate) {
+          slideRender(swipeArea!, direction, render);
+        } else {
+          render();
+        }
+      }
+
+      // 初期同期
+      syncTabStyles(false);
+      requestAnimationFrame(() => syncTabStyles(false));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => setActive(tab.dataset.cat || "", true));
+      });
+
+      attachSwipe(swipeArea, {
+        onNext: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx >= 0 && idx < slugs.length - 1) setActive(slugs[idx + 1], true);
+        },
+        onPrev: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx > 0) setActive(slugs[idx - 1], true);
+        },
+      });
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting) loadMore();
+        },
+        { rootMargin: "200px" }
+      );
+      observer.observe(sentinel);
+
+      // 初期: SPA 復元でカテゴリが空でない場合は API 経由で再描画
+      if (currentCat) {
+        ensureLoaded(currentCat).then(render).catch(console.error);
+      }
+    }
+
+    if (document.readyState !== "loading") setupNewsPage();
+    else document.addEventListener("DOMContentLoaded", setupNewsPage);
+    document.addEventListener("astro:page-load", setupNewsPage);
+  </script>
+</BaseLayout>

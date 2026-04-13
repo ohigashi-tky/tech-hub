@@ -1,0 +1,60 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Header from "../../components/Header.astro";
+import CategoryChips from "../../components/CategoryChips.astro";
+import CategoryIcon from "../../components/CategoryIcon.astro";
+import ArticleCard from "../../components/ArticleCard.astro";
+import { getArticles, getCategories } from "../../lib/db";
+
+const { slug } = Astro.params;
+const runtime = Astro.locals.runtime;
+const db = runtime.env.DB;
+
+const page = Number(Astro.url.searchParams.get("page") || "1");
+const limit = 20;
+const offset = (page - 1) * limit;
+
+const [categories, articles] = await Promise.all([
+  getCategories(db),
+  getArticles(db, { categorySlug: slug, limit, offset }),
+]);
+
+const currentCategory = categories.find((c) => c.slug === slug);
+if (!currentCategory) {
+  return Astro.redirect("/");
+}
+
+const title = `${currentCategory.name} - TechHub`;
+---
+
+<BaseLayout title={title}>
+  <Header />
+
+  <main class="max-w-lg mx-auto px-4 pt-2 pb-4">
+    <CategoryChips categories={categories} activeSlug={slug} />
+
+    <div class="space-y-3 mt-2">
+      {articles.length > 0 ? (
+        articles.map((article) => <ArticleCard article={article} />)
+      ) : (
+        <div class="text-center py-16">
+          <div class="flex justify-center mb-3 opacity-30">
+            <CategoryIcon slug={currentCategory.slug} size={48} />
+          </div>
+          <p class="text-on-surface-muted text-sm">{currentCategory.name}の記事はまだありません</p>
+        </div>
+      )}
+    </div>
+
+    {articles.length >= limit && (
+      <div class="flex justify-center mt-6">
+        <a
+          href={`/category/${slug}?page=${page + 1}`}
+          class="px-6 py-2.5 bg-white border border-border rounded-full text-sm font-medium text-on-surface-muted hover:text-primary hover:border-primary/40 transition-all"
+        >
+          もっと読む
+        </a>
+      </div>
+    )}
+  </main>
+</BaseLayout>

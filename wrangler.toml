@@ -1,0 +1,8 @@
+name = "tech-news-app"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tech-news-db"
+database_id = "a6d45b58-961c-452a-9b7b-d08bc8a4d5f4"

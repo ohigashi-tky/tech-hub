@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="7" fill="url(#gBase)"/>
+  <rect width="32" height="32" rx="7" fill="url(#gGlow)"/>
+  <text x="16" y="14.3" text-anchor="middle"
+        font-family="Outfit, -apple-system, system-ui, sans-serif"
+        font-weight="800" font-size="8"
+        letter-spacing="-0.3"
+        fill="white">Tech</text>
+  <text x="16" y="23.3" text-anchor="middle"
+        font-family="Outfit, -apple-system, system-ui, sans-serif"
+        font-weight="800" font-size="8"
+        letter-spacing="-0.3"
+        fill="white">Hub</text>
+  <defs>
+    <linearGradient id="gBase" x1="0" y1="0" x2="0" y2="32">
+      <stop stop-color="#1e1b4b"/>
+      <stop offset="0.4" stop-color="#4338ca"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <radialGradient id="gGlow" cx="50%" cy="0%" r="100%">
+      <stop stop-color="#c7d2fe" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#c7d2fe" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>

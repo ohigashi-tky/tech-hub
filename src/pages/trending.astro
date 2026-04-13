@@ -1,0 +1,265 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import CategoryIcon from "../components/CategoryIcon.astro";
+import ArticleCard from "../components/ArticleCard.astro";
+import type { ArticleWithMeta } from "../lib/types";
+
+const runtime = Astro.locals.runtime;
+const db = runtime.env.DB;
+
+// トレンド用カテゴリフィルタ
+const trendingCategories = [
+  { slug: "", name: "すべて" },
+  { slug: "ai", name: "AI" },
+  { slug: "web", name: "Web開発" },
+  { slug: "mobile", name: "モバイル" },
+  { slug: "cloud", name: "クラウド" },
+  { slug: "career", name: "キャリア" },
+];
+
+// 全トレンド記事を取得（日本語のみ、クライアント側でフィルタ）
+const { results } = await db
+  .prepare(
+    `SELECT a.*, a.bookmark_count, a.popularity_score,
+            s.name as source_name, s.slug as source_slug
+     FROM articles a
+     JOIN sources s ON a.source_id = s.id
+     WHERE a.published_at > datetime('now', '-7 days')
+       AND a.popularity_score > 0
+       AND s.region = 'jp'
+     ORDER BY a.popularity_score DESC
+     LIMIT 50`
+  )
+  .all<ArticleWithMeta & { bookmark_count: number; popularity_score: number }>();
+
+const articles = [...results];
+const articleIds = articles.map((a) => a.id);
+if (articleIds.length > 0) {
+  const placeholders = articleIds.map(() => "?").join(",");
+  const { results: catResults } = await db
+    .prepare(
+      `SELECT ac.article_id, c.name, c.slug, c.icon
+       FROM article_categories ac
+       JOIN categories c ON ac.category_id = c.id
+       WHERE ac.article_id IN (${placeholders})`
+    )
+    .bind(...articleIds)
+    .all<{ article_id: number; name: string; slug: string; icon: string }>();
+
+  const catMap = new Map<number, { name: string; slug: string; icon: string | null }[]>();
+  for (const row of catResults) {
+    if (!catMap.has(row.article_id)) catMap.set(row.article_id, []);
+    catMap.get(row.article_id)!.push({ name: row.name, slug: row.slug, icon: row.icon });
+  }
+  for (const article of articles) {
+    article.categories = catMap.get(article.id) ?? [];
+  }
+} else {
+  for (const article of articles) {
+    article.categories = [];
+  }
+}
+---
+
+<BaseLayout
+  title="週間トレンド - TechHub"
+  description="直近7日間の注目テック記事をランキング形式で表示。はてなブックマーク・Qiita・Zenn・Hacker News等のエンゲージメントを集約してスコアリング。"
+>
+  <Header />
+
+  <main class="max-w-lg mx-auto px-4 pt-0 pb-2">
+    <!-- Category Tab Bar (X/Twitter style) -->
+    <div class="tab-bar -mx-4 mb-3" id="trend-tabs">
+      {trendingCategories.map((cat) => (
+        <button
+          data-cat={cat.slug}
+          class:list={["tab-item", !cat.slug && "active"]}
+        >
+          {cat.slug && <CategoryIcon slug={cat.slug} size={14} />}
+          {cat.name}
+        </button>
+      ))}
+    </div>
+
+    <!-- Tab swipe area: 記事0件でもスワイプできるように min-height を確保 -->
+    <div class="tab-panel min-h-[60vh]" id="trend-swipe-area">
+      <div class="space-y-3" id="trending-list">
+        {articles.slice(0, 20).map((article, i) => (
+          <div
+            class="relative trend-item"
+            data-categories={article.categories.map(c => c.slug).join(",")}
+          >
+            <div class:list={[
+              "rank-badge absolute -left-1 -top-1 z-10 w-[22px] h-[22px] rounded-md flex items-center justify-center text-[11px] font-bold shadow-sm",
+              i < 3
+                ? "bg-gradient-to-br from-primary to-primary-dark text-white"
+                : "bg-gradient-to-br from-white to-surface-container text-on-surface-muted border border-border",
+            ]}>
+              {i + 1}
+            </div>
+            <ArticleCard article={article} />
+          </div>
+        ))}
+      </div>
+
+      <div id="trend-no-match" class:list={["text-center py-16", articles.length > 0 ? "hidden" : ""]}>
+        <p class="text-on-surface-muted text-sm">このカテゴリのトレンド記事はまだありません</p>
+      </div>
+
+      <!-- Infinite scroll sentinel -->
+      <div id="trend-sentinel" class="h-1"></div>
+    </div>
+
+    <!-- 全記事データをJSONとして埋め込み -->
+    <script type="application/json" id="trending-data" set:html={JSON.stringify(articles.map((a) => ({
+      id: a.id,
+      title: a.title,
+      url: a.url,
+      source_name: a.source_name,
+      ai_summary: a.ai_summary,
+      published_at: a.published_at,
+      categories: (a.categories || []).map((c) => ({ name: c.name, slug: c.slug })),
+    })))} />
+  </main>
+
+  <script>
+    import { renderArticleCard, type ArticleData } from "../lib/cardTemplate";
+    import { attachSwipe, scrollTabIntoView, slideRender } from "../lib/tabs";
+
+    function setupTrendingPage() {
+      const tabBar = document.getElementById("trend-tabs");
+      const tabs = tabBar?.querySelectorAll<HTMLButtonElement>(".tab-item");
+      const swipeArea = document.getElementById("trend-swipe-area");
+      const container = document.getElementById("trending-list");
+      const noMatch = document.getElementById("trend-no-match");
+      const sentinel = document.getElementById("trend-sentinel");
+      const dataEl = document.getElementById("trending-data");
+      if (!tabBar || !tabs || !swipeArea || !container || !noMatch || !sentinel || !dataEl) return;
+
+      let allArticles: ArticleData[] = [];
+      try {
+        allArticles = JSON.parse(dataEl.textContent || "[]");
+      } catch {}
+      if (allArticles.length === 0) return;
+
+      const INITIAL = 20;
+      const STEP = 10;
+      const MAX = 50;
+      const w = window as any;
+      w.__filters = w.__filters || {};
+      let currentCat = w.__filters.trend || "";
+      let visibleCount = INITIAL;
+
+      function getSlugs(): string[] {
+        return Array.from(tabs!).map((t) => t.dataset.cat || "");
+      }
+
+      function syncTabStyles(smooth: boolean = true) {
+        tabs!.forEach((t) => {
+          const isActive = (t.dataset.cat || "") === currentCat;
+          t.classList.toggle("active", isActive);
+          if (isActive) scrollTabIntoView(tabBar!, t, smooth);
+        });
+      }
+
+      function getFiltered(): ArticleData[] {
+        if (!currentCat) return allArticles.slice(0, MAX);
+        return allArticles
+          .filter((a) => (a.categories || []).some((c) => c.slug === currentCat))
+          .slice(0, MAX);
+      }
+
+      function render() {
+        const filtered = getFiltered();
+        const visible = filtered.slice(0, visibleCount);
+
+        if (visible.length === 0) {
+          container!.innerHTML = "";
+          noMatch!.classList.remove("hidden");
+          return;
+        }
+        noMatch!.classList.add("hidden");
+
+        container!.innerHTML = visible
+          .map((a, i) => {
+            const rank = i + 1;
+            const badgeClass = rank <= 3
+              ? "bg-gradient-to-br from-primary to-primary-dark text-white"
+              : "bg-gradient-to-br from-white to-surface-container text-on-surface-muted border border-border";
+            return `<div class="relative trend-item" data-categories="${(a.categories || []).map((c) => c.slug).join(",")}">
+              <div class="rank-badge absolute -left-1 -top-1 z-10 w-[22px] h-[22px] rounded-md flex items-center justify-center text-[11px] font-bold shadow-sm ${badgeClass}">${rank}</div>
+              ${renderArticleCard(a)}
+            </div>`;
+          })
+          .join("");
+
+        const updateFn = (window as any).__updateBookmarkButtons;
+        if (typeof updateFn === "function") updateFn();
+      }
+
+      function setActive(slug: string, animate: boolean) {
+        if (slug === currentCat) return;
+        const slugs = getSlugs();
+        const oldIdx = slugs.indexOf(currentCat);
+        const newIdx = slugs.indexOf(slug);
+        const direction: "next" | "prev" = newIdx > oldIdx ? "next" : "prev";
+
+        currentCat = slug;
+        visibleCount = INITIAL;
+        w.__filters.trend = currentCat;
+        syncTabStyles();
+        if (animate) {
+          slideRender(swipeArea!, direction, render);
+        } else {
+          render();
+        }
+      }
+
+      // 初期スタイル同期 (フィルタ復元含む) — 即時スクロールでアクティブタブを表示位置に
+      syncTabStyles(false);
+      // レイアウト確定後にもう一度 (タイミング保険)
+      requestAnimationFrame(() => syncTabStyles(false));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => setActive(tab.dataset.cat || "", true));
+      });
+
+      // 横スワイプで前後タブに切替 (タブ下のメイン領域全体)
+      attachSwipe(swipeArea, {
+        onNext: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx >= 0 && idx < slugs.length - 1) setActive(slugs[idx + 1], true);
+        },
+        onPrev: () => {
+          const slugs = getSlugs();
+          const idx = slugs.indexOf(currentCat);
+          if (idx > 0) setActive(slugs[idx - 1], true);
+        },
+      });
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting) {
+            const total = getFiltered().length;
+            if (visibleCount < total) {
+              visibleCount = Math.min(visibleCount + STEP, total);
+              render();
+            }
+          }
+        },
+        { rootMargin: "200px" }
+      );
+
+      observer.observe(sentinel);
+
+      // 初期状態にフィルタが復元されている場合のみ再レンダー
+      if (currentCat) render();
+    }
+
+    if (document.readyState !== "loading") setupTrendingPage();
+    else document.addEventListener("DOMContentLoaded", setupTrendingPage);
+    document.addEventListener("astro:page-load", setupTrendingPage);
+  </script>
+</BaseLayout>

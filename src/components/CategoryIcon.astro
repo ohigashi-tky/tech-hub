@@ -1,0 +1,26 @@
+---
+import { ICONS } from "../lib/icons";
+
+interface Props {
+  slug: string;
+  size?: number;
+}
+
+const { slug, size = 20 } = Astro.props;
+const icon = ICONS[slug];
+---
+
+{icon ? (
+  <svg
+    viewBox="0 0 24 24"
+    width={size}
+    height={size}
+    fill={icon.color}
+    role="img"
+    style="flex-shrink: 0;"
+  >
+    <path d={icon.path} />
+  </svg>
+) : (
+  <span style={`font-size: ${size}px; line-height: 1;`}>?</span>
+)}
