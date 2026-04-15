@@ -51,10 +51,10 @@ const categories = await getCategories(db);
     </section>
 
     <!-- App Update -->
-    <section>
+    <section class="flex flex-col items-center">
       <button
         id="update-btn"
-        class="w-full py-3 bg-on-surface text-surface rounded-xl font-medium text-sm hover:bg-on-surface/80 transition-colors"
+        class="py-2 px-6 bg-surface text-on-surface border border-border rounded-lg text-sm hover:bg-surface-container transition-colors"
       >
         アプリを更新
       </button>
@@ -146,13 +146,13 @@ const categories = await getCategories(db);
             // Clear all caches
             const keys = await caches.keys();
             await Promise.all(keys.map((key) => caches.delete(key)));
-            status.textContent = "更新完了。再読み込みします...";
+            status.textContent = "更新完了";
             setTimeout(() => window.location.reload(), 800);
           } else {
             // No SW registered, just reload
             const keys = await caches.keys();
             await Promise.all(keys.map((key) => caches.delete(key)));
-            status.textContent = "更新完了。再読み込みします...";
+            status.textContent = "更新完了";
             setTimeout(() => window.location.reload(), 800);
           }
         } else {

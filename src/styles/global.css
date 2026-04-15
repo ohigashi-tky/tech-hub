@@ -16,20 +16,20 @@
   --color-surface-dim: #f8fafc;
   --color-surface-container: #f1f5f9;
   --color-on-surface: #0f172a;
-  --color-on-surface-muted: #64748b;
+  --color-on-surface-muted: #374151;
   --color-border: #e2e8f0;
   --color-accent: #06b6d4;
   --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
 }
 
-/* ダークモード: .dark クラスでテーマカラーを上書き */
+/* ダークモード: X/YouTube 風の真っ黒ベース (青みなしのニュートラルグレー) */
 html.dark {
-  --color-surface: #1e293b;
-  --color-surface-dim: #0f172a;
-  --color-surface-container: #334155;
-  --color-on-surface: #f1f5f9;
-  --color-on-surface-muted: #94a3b8;
-  --color-border: #334155;
+  --color-surface: #161616;          /* カード背景 (X の投稿カードに近い) */
+  --color-surface-dim: #000000;       /* ページ背景 (真っ黒) */
+  --color-surface-container: #222222; /* チップ・入力欄などの背景 */
+  --color-on-surface: #e7e9ea;        /* メインテキスト (X と同じ) */
+  --color-on-surface-muted: #b8bcc0;  /* サブテキスト (さらに白寄り) */
+  --color-border: #2f3336;            /* ボーダー (X と同じ) */
 }
 
 @layer base {
@@ -61,10 +61,15 @@ html.dark .bg-white {
 }
 html.dark .bg-white\/95,
 html.dark .bg-white\/90 {
-  background-color: rgb(30 41 59 / 0.95);
+  background-color: rgb(22 22 22 / 0.95);
 }
 html.dark img {
   opacity: 0.9;
+}
+/* ランキングバッジ (4位以降) のダークモード視認性改善 */
+html.dark .rank-badge {
+  color: var(--color-on-surface) !important;
+  border-color: var(--color-border) !important;
 }
 
 /* status bar overlay: ブラウザモードでは非表示 */
@@ -95,7 +100,7 @@ html.dark img {
     pointer-events: none;
   }
   html.dark #status-bar-overlay {
-    background: rgba(30, 41, 59, 0.65);
+    background: rgba(0, 0, 0, 0.65);
   }
   .pwa-hide {
     display: none;
@@ -190,7 +195,7 @@ html.dark img {
 
 /* Tab panel slide transition (X / Twitter style) */
 .tab-panel {
-  will-change: transform, opacity;
+  /* will-change 不使用: 合成レイヤーがスクロール高さ計算を阻害するため */
 }
 @keyframes tab-exit-left {
   from { transform: translateX(0); opacity: 1; }

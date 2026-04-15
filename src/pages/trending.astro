@@ -93,7 +93,7 @@ if (articleIds.length > 0) {
             <div class:list={[
               "rank-badge absolute -left-1 -top-1 z-10 w-[22px] h-[22px] rounded-md flex items-center justify-center text-[11px] font-bold shadow-sm",
               i < 3
-                ? "bg-gradient-to-br from-primary to-primary-dark text-white"
+                ? "bg-gradient-to-br from-primary to-accent text-white"
                 : "bg-gradient-to-br from-white to-surface-container text-on-surface-muted border border-border",
             ]}>
               {i + 1}
@@ -185,7 +185,7 @@ if (articleIds.length > 0) {
           .map((a, i) => {
             const rank = i + 1;
             const badgeClass = rank <= 3
-              ? "bg-gradient-to-br from-primary to-primary-dark text-white"
+              ? "bg-gradient-to-br from-primary to-accent text-white"
               : "bg-gradient-to-br from-white to-surface-container text-on-surface-muted border border-border";
             return `<div class="relative trend-item" data-categories="${(a.categories || []).map((c) => c.slug).join(",")}">
               <div class="rank-badge absolute -left-1 -top-1 z-10 w-[22px] h-[22px] rounded-md flex items-center justify-center text-[11px] font-bold shadow-sm ${badgeClass}">${rank}</div>
@@ -226,7 +226,8 @@ if (articleIds.length > 0) {
       });
 
       // 横スワイプで前後タブに切替 (タブ下のメイン領域全体)
-      attachSwipe(swipeArea, {
+      const mainEl = swipeArea.closest("main") || swipeArea;
+      attachSwipe(mainEl as HTMLElement, {
         onNext: () => {
           const slugs = getSlugs();
           const idx = slugs.indexOf(currentCat);

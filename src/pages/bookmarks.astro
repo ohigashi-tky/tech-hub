@@ -31,6 +31,22 @@ import Header from "../components/Header.astro";
       categories: { name: string; slug: string }[];
     }
 
+    function renderBookmarkSummary(summary: string | undefined): string {
+      if (!summary) return "";
+      if (summary.includes("\n")) {
+        const items = summary.split("\n").filter(l => l.trim()).map(line =>
+          `<li class="flex gap-1.5"><span class="text-primary shrink-0 mt-[6px]"><svg class="w-2.5 h-2.5" viewBox="0 0 10 10" fill="currentColor"><circle cx="5" cy="5" r="3"/></svg></span><span>${line.replace(/^・\s?/, "")}</span></li>`
+        ).join("");
+        return `<ul class="text-[13px] text-on-surface-muted leading-relaxed mb-3 space-y-1">${items}</ul>`;
+      }
+      return `<p class="text-[13px] text-on-surface-muted leading-relaxed line-clamp-3 mb-3">${summary}</p>`;
+    }
+
+    function renderBookmarkCategories(categories: { name: string; slug: string }[] | undefined): string {
+      if (!categories || categories.length === 0) return "";
+      return `<div class="flex flex-wrap gap-x-2 gap-y-0.5">${categories.slice(0, 4).map(c => `<span class="text-[11px] text-on-surface-muted/60">${c.name}</span>`).join("")}</div>`;
+    }
+
     function getBookmarks(): Bookmark[] {
       try {
         return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -71,20 +87,21 @@ import Header from "../components/Header.astro";
         .sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime())
         .map(
           (b) => `
-          <div class="relative bg-white rounded-xl border border-border/60 overflow-hidden">
-            <button class="remove-bookmark absolute right-2 top-2 z-10 p-1.5 rounded-full bg-primary/10 border border-primary/20 transition-all" data-id="${b.id}" aria-label="ブックマーク解除">
-              <svg class="w-4 h-4 text-primary" fill="currentColor" stroke="currentColor" viewBox="0 0 24 24" stroke-width="0">
+          <div class="relative bg-white rounded-lg border border-border/60 overflow-hidden">
+            <button class="remove-bookmark absolute right-2 top-2 z-10 p-1.5 text-primary hover:text-primary/70 transition-colors" data-id="${b.id}" aria-label="ブックマーク解除">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
               </svg>
             </button>
             <a href="${b.url}" target="_blank" rel="noopener noreferrer" class="block">
-              <div class="p-4 pr-12">
-                <div class="flex items-center gap-2 mb-2">
-                  <span class="text-xs font-medium text-primary bg-primary/8 px-2 py-0.5 rounded-full">${b.source_name}</span>
-                  <span class="text-xs text-on-surface-muted">${timeAgo(b.published_at)}</span>
+              <div class="p-4">
+                <div class="flex items-center gap-2 mb-2 pr-16">
+                  <span class="text-xs text-on-surface-muted/60">${b.source_name}</span>
+                  <span class="text-xs text-on-surface-muted/60">${timeAgo(b.published_at)}</span>
                 </div>
                 <h3 class="text-[15px] font-semibold leading-snug text-on-surface line-clamp-3 mb-2">${b.title}</h3>
-                ${b.summary ? `<p class="text-sm text-on-surface-muted leading-relaxed line-clamp-2">${b.summary}</p>` : ""}
+                ${renderBookmarkSummary(b.summary)}
+                ${renderBookmarkCategories(b.categories)}
               </div>
             </a>
           </div>`

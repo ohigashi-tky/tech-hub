@@ -29,7 +29,7 @@ const ogImage = new URL("/og.png", SITE_URL).toString();
         const isDark = theme === "dark";
         if (isDark) document.documentElement.classList.add("dark");
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#1e293b" : "#ffffff");
+        if (meta) meta.setAttribute("content", isDark ? "#000000" : "#ffffff");
       } catch {}
     </script>
     <meta charset="utf-8" />
@@ -154,17 +154,13 @@ const ogImage = new URL("/og.png", SITE_URL).toString();
             if (saved) {
               icon.setAttribute("fill", "currentColor");
               icon.setAttribute("stroke-width", "0");
-              icon.classList.remove("text-on-surface-muted");
+              icon.classList.remove("text-on-surface-muted/50");
               icon.classList.add("text-primary");
-              btn.classList.add("border-primary/20", "bg-primary/10");
-              btn.classList.remove("border-border/40", "bg-white/90");
             } else {
               icon.setAttribute("fill", "none");
               icon.setAttribute("stroke-width", "2");
-              icon.classList.add("text-on-surface-muted");
+              icon.classList.add("text-on-surface-muted/50");
               icon.classList.remove("text-primary");
-              btn.classList.remove("border-primary/20", "bg-primary/10");
-              btn.classList.add("border-border/40", "bg-white/90");
             }
           } catch {}
         });

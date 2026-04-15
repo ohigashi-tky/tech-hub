@@ -33,11 +33,33 @@ export default {
       const supplementResult = await callStep(env, "supplement");
       console.log("Step 2 (supplement):", JSON.stringify(supplementResult));
 
-      // Step 3: Geminiバッチ要約 (記事数が多いので複数回呼ぶ、未要約が無くなるまで)
-      for (let i = 0; i < 5; i++) {
-        const summarizeResult: any = await callStep(env, "summarize");
+      // Step 3: Geminiバッチ要約 (複数回呼ぶ、失敗時はリトライ)
+      for (let i = 0; i < 10; i++) {
+        let summarizeResult: any = null;
+        let retries = 0;
+        while (retries < 3) {
+          try {
+            summarizeResult = await callStep(env, "summarize");
+            if (summarizeResult?.processed > 0) break;
+            // processed=0 でも total>0 ならAPI失敗の可能性 → リトライ
+            if (summarizeResult?.total > 0 && summarizeResult?.processed === 0) {
+              retries++;
+              console.log(`Step 3 retry ${retries}/3 (total=${summarizeResult.total} but processed=0)`);
+              await new Promise((r) => setTimeout(r, 3000));
+              continue;
+            }
+            break; // total=0 = 全部処理済み
+          } catch (e) {
+            retries++;
+            console.error(`Step 3 error retry ${retries}/3:`, e);
+            await new Promise((r) => setTimeout(r, 3000));
+          }
+        }
         console.log(`Step 3 (summarize #${i + 1}):`, JSON.stringify(summarizeResult));
-        if (!summarizeResult?.processed || summarizeResult.processed === 0) break;
+        if (!summarizeResult?.processed || summarizeResult.processed === 0) {
+          if (!summarizeResult?.total || summarizeResult.total === 0) break; // 全部処理済み
+          // リトライ3回しても失敗 → 次のループで別バッチを試す
+        }
       }
 
       // Step 4: エンゲージメント収集+スコア計算

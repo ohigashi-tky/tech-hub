@@ -7,8 +7,8 @@ interface Props {
 const { title = "TechHub", showThemeToggle = false } = Astro.props;
 ---
 
-<header class="bg-white/95 backdrop-blur-md border-b border-border/60">
-  <div class="max-w-lg mx-auto px-4 h-14 flex items-center justify-between">
+<header>
+  <div class="max-w-lg mx-auto px-4 h-10 flex items-center justify-between">
     <a href="/trending" class="flex items-center">
       <span class="logo-text text-xl font-bold text-on-surface">{title}</span>
     </a>
@@ -120,7 +120,7 @@ const { title = "TechHub", showThemeToggle = false } = Astro.props;
         try { localStorage.setItem("techpulse_theme", isDark ? "dark" : "light"); } catch {}
         // セーフエリア (status bar) の色もヘッダと合わせる
         const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", isDark ? "#1e293b" : "#ffffff");
+        if (meta) meta.setAttribute("content", isDark ? "#000000" : "#ffffff");
       });
     }
   }

@@ -19,6 +19,9 @@ export function attachSwipe(el: HTMLElement, h: SwipeHandlers): () => void {
 
   const onStart = (e: TouchEvent) => {
     if (e.touches.length !== 1) return;
+    // タブバー内のタッチは横スクロール用なのでスワイプ対象外
+    const target = e.target as HTMLElement;
+    if (target.closest(".tab-bar")) return;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
     tracking = true;
@@ -77,17 +80,38 @@ export function slideRender(
   direction: "next" | "prev",
   render: () => void
 ) {
-  const DUR = 160; // 片道 ms
+  const DUR = 160;
   const exitAnim = direction === "next" ? "tab-exit-left" : "tab-exit-right";
   const enterAnim = direction === "next" ? "tab-enter-from-right" : "tab-enter-from-left";
 
-  panel.style.animation = `${exitAnim} ${DUR}ms ease-out forwards`;
+  // 前回のアニメーションが残っていたら強制クリア
+  panel.style.animation = "";
 
-  setTimeout(() => {
-    render();
-    panel.style.animation = `${enterAnim} ${DUR}ms ease-out forwards`;
+  // Exit アニメーション開始
+  requestAnimationFrame(() => {
+    panel.style.animation = `${exitAnim} ${DUR}ms ease-out forwards`;
+
+    // Exit 完了 → render → Enter 開始 (animationend で確実にタイミングを取る)
+    const onExitEnd = () => {
+      panel.removeEventListener("animationend", onExitEnd);
+      render();
+      // レイアウト強制再計算 (スクロール高さのズレ防止)
+      void panel.offsetHeight;
+      panel.style.animation = `${enterAnim} ${DUR}ms ease-out forwards`;
+
+      const onEnterEnd = () => {
+        panel.removeEventListener("animationend", onEnterEnd);
+        panel.style.animation = "";
+        // 最終的なレイアウト再計算
+        void panel.offsetHeight;
+      };
+      panel.addEventListener("animationend", onEnterEnd, { once: true });
+    };
+    panel.addEventListener("animationend", onExitEnd, { once: true });
+
+    // フォールバック: animationend が発火しなかった場合 (稀だが安全策)
     setTimeout(() => {
       panel.style.animation = "";
-    }, DUR);
-  }, DUR);
+    }, DUR * 3);
+  });
 }

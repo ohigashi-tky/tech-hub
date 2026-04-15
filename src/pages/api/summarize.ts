@@ -57,7 +57,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     }
 
     let totalProcessed = 0;
-    const BATCH_SIZE = 10;
+    const BATCH_SIZE = 5;
 
     for (let i = 0; i < articles.length; i += BATCH_SIZE) {
       const batch = articles.slice(i, i + BATCH_SIZE);
@@ -175,6 +175,7 @@ ${articleList}
                 temperature: 0.2,
                 maxOutputTokens: 5120,
                 responseMimeType: "application/json",
+                thinkingConfig: { thinkingBudget: 0 },
               },
             }),
           }

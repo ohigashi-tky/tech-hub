@@ -248,7 +248,8 @@ const initialData = {
         tab.addEventListener("click", () => setActive(tab.dataset.cat || "", true));
       });
 
-      attachSwipe(swipeArea, {
+      const mainEl = swipeArea.closest("main") || swipeArea;
+      attachSwipe(mainEl as HTMLElement, {
         onNext: () => {
           const slugs = getSlugs();
           const idx = slugs.indexOf(currentCat);

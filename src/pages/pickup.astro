@@ -242,7 +242,9 @@ const initialData = {
         tab.addEventListener("click", () => setActive(tab.dataset.cat || "", true));
       });
 
-      attachSwipe(swipeArea, {
+      // main 要素全体でスワイプ検知 (記事が少ない場合も空白領域でスワイプ可能)
+      const mainEl = swipeArea.closest("main") || swipeArea;
+      attachSwipe(mainEl as HTMLElement, {
         onNext: () => {
           const slugs = getSlugs();
           const idx = slugs.indexOf(currentCat);
